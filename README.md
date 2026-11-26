@@ -1,3 +1,72 @@
+# trackfx — system sounds from your MacBook trackpad
+
+> This fork adds **trackfx**: a small background tool that plays short, quiet sounds through the trackpad's
+> haptic motor when things happen on your Mac. It's built on [NO SPEAKER](https://github.com/os6/nospeaker)
+> by Cody Collier (a90.com); the original README follows below.
+
+| Event | Sound |
+|---|---|
+| USB drive or disk plugged in / ejected | three bell notes up / down |
+| Bluetooth device or wired headphones connected / disconnected | two bell notes up / down |
+| Focus mode changes (via Shortcuts) | a short hunting-horn call |
+| Evening / Sleep focus turns on (via Shortcuts) | a soft horn going down |
+| Message from chosen contacts (via Shortcuts) | `... -- ...` (SMS in morse) as a low vibrate buzz |
+| Screen unlocked, or login after start-up | a 7-note greeting |
+| Every hour, 08:00–22:00 | two strikes |
+| Charger plugged in / unplugged | quick notes filling up / draining |
+| Battery drops to 20 / 10 / 5 % | a heartbeat, faster as it gets lower |
+
+Everything plays at 0.3 of the motor's normal maximum, one sound at a time, never longer than 2 seconds,
+and nothing plays 23:00–08:00.
+
+### Install
+
+Needs a Mac with a Force Touch trackpad, Apple Silicon, and Xcode or the Command Line Tools.
+
+```sh
+git clone <this repo> && cd <repo>
+./install.sh
+```
+
+This builds `trackfx`, copies it to `~/Library/Application Support/trackfx/`, links `~/.local/bin/trackfx`,
+and starts it as a LaunchAgent (`local.trackfx`) that runs at login. The first time, macOS asks for Bluetooth
+access: allow it. `./install.sh uninstall` removes the LaunchAgent.
+
+### Use
+
+```sh
+trackfx status          # on/off, motor time today, last events
+trackfx off | on        # silence everything / turn it back on
+trackfx play focus      # ask the daemon to play a sound (what Shortcuts uses)
+trackfx test hello      # play a sound right now, for listening
+trackfx help            # all commands, including tone / morse / chime / horn for trying your own sounds
+```
+
+Log: `~/Library/Logs/trackfx.log`.
+
+### Focus modes and messages (Shortcuts)
+
+macOS doesn't tell apps which Focus mode is on, so these come from Shortcuts (macOS 26 or later, where
+triggers go straight into a shortcut). Allow scripts once: Shortcuts › Settings › Advanced › Allow Running
+Scripts. Then make a shortcut with a **Run Shell Script** action:
+
+- **Focus:** triggers "When <mode> turns on or off" for each mode (they combine with "or"), script
+  `~/.local/bin/trackfx play focus`. For a calmer sound when an evening or sleep mode turns on, make a second
+  shortcut with "turns on" for that mode and `~/.local/bin/trackfx play evening` (and set that mode to
+  "turns off" in the first one).
+- **Messages:** trigger "When I get a message" (it needs a sender; add the contacts you care about), script
+  `~/.local/bin/trackfx play sms`.
+
+To stop the "automation ran" banners: System Settings › Notifications › Shortcuts › alert style None.
+
+### Caveats
+
+- MultitouchSupport is a private Apple framework; a macOS update can break this at any time.
+- An eject sound means the volume has been unmounted, so it's safe to unplug. At night there's no sound, so
+  check Finder instead.
+
+---
+
 ```text
 ────────────────────────  a90.com presents  ─────────────────────────
 

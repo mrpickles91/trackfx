@@ -2,3 +2,6 @@ build/
 nospeaker
 .DS_Store
 dist/
+trackfx
+trackfx.new
+build-nospeaker
