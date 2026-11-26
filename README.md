@@ -17,7 +17,8 @@
 | Battery drops to 20 / 10 / 5 % | a heartbeat, faster as it gets lower |
 
 Everything plays at 0.3 of the motor's normal maximum, one sound at a time, never longer than 2 seconds,
-and nothing plays 23:00–08:00.
+and nothing plays 23:00–08:00. As a safety net it stops after 10 sounds in a minute or 3 minutes of motor time in
+a day (a normal day uses about a minute).
 
 ### Install
 
@@ -35,7 +36,8 @@ access: allow it. `./install.sh uninstall` removes the LaunchAgent.
 ### Use
 
 ```sh
-trackfx status          # on/off, motor time today, last events
+trackfx status          # on/off, motor time today, last health check, last events
+trackfx health          # look for haptic driver errors in the last 7 days
 trackfx off | on        # silence everything / turn it back on
 trackfx play focus      # ask the daemon to play a sound (what Shortcuts uses)
 trackfx test hello      # play a sound right now, for listening
@@ -61,6 +63,12 @@ To stop the "automation ran" banners: System Settings › Notifications › Shor
 
 ### Caveats
 
+- **Your trackpad's haptics can fail.** In [os6/nospeaker#15](https://github.com/os6/nospeaker/issues/15) a
+  MacBook Air lost its click feedback for good after the full nospeaker show ran a few times in a row (minutes of
+  sound at full strength). trackfx is much gentler (0.3 level, which is roughly a tenth of the power, a few seconds at
+  a time), but nobody knows exactly where the motor's limit is. Don't raise the level, and use it at your own risk.
+- Once a day trackfx looks in the system log for haptic driver errors. If it finds any, it switches itself off and
+  shows a notification. Check by hand any time with `trackfx health`.
 - MultitouchSupport is a private Apple framework; a macOS update can break this at any time.
 - An eject sound means the volume has been unmounted, so it's safe to unplug. At night there's no sound, so
   check Finder instead.

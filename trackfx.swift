@@ -1761,6 +1761,7 @@ func trackfxHelp() -> Never {
                                            \(soundNames.joined(separator: " "))
       trackfx test <name>                  play it right now, directly (for listening; no safeguards)
       trackfx daemon                       run in the background: queue, limits, log
+      trackfx health                       look for haptic driver errors in the last 7 days
       trackfx disks                        show connected drives and which ones count as USB
       trackfx off | on | status            switch sounds off/on, show today's budget and last events
 
@@ -1796,11 +1797,13 @@ let fxLogPath = fxHome + "/Library/Logs/trackfx.log"
 let fxPlayNote = Notification.Name("local.trackfx.play")
 
 /// Safeguards.
-/// No daily cap: motor time is only counted for `status`.
-let dailyBudgetSeconds = Double.infinity
+/// A generous safety net, not a daily rationing: a normal day uses ~1–1.5 min. It stops runaway loops (a device
+/// reconnecting every second) from running the motor for long. Context: os6/nospeaker#15, a MacBook Air lost its
+/// haptics after minutes of full-strength sound.
+let dailyBudgetSeconds = 180.0
 /// Only collapses duplicate signals of one event (AirPods/mouse send 2–3 within a second).
 let dedupeSeconds = 2.0
-let maxPerMinute = Int.max
+let maxPerMinute = 10
 let maxQueued = 3
 let quietFrom = 23, quietUntil = 8
 let focusSettleSeconds = 1.5
@@ -2204,6 +2207,59 @@ final class TimeWatch {
 }
 var timeWatch: TimeWatch?
 
+// MARK: - trackfx: motor health
+
+/// Haptic-driver errors in the system log (the warning sign from os6/nospeaker#15). Returns the count, or nil if
+/// the log couldn't be read. Slow (reads a day of log), so never call it on the main thread.
+func actuatorErrors(hours: Int) -> Int? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+    p.arguments = ["show", "--last", "\(hours)h", "--style", "compact",
+                   "--predicate", "process == \"kernel\" AND eventMessage CONTAINS \"AppleActuator\" AND eventMessage CONTAINS \"Error\""]
+    let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return nil }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0, let text = String(data: data, encoding: .utf8) else { return nil }
+    return text.split(separator: "\n").filter { $0.contains("AppleActuator") && $0.contains("Error") }.count
+}
+
+let fxHealthPath = fxDir + "/health.txt"
+func loadHealth() -> String? { (try? String(contentsOfFile: fxHealthPath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+/// Once a day: look for haptic-driver errors. If there are any, switch trackfx off and say so.
+final class HealthWatch {
+    let work = DispatchQueue(label: "trackfx.health", qos: .utility)
+    var timer: Timer?
+    init() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300) { [self] in check() }
+        let t = Timer(timeInterval: 24 * 3600, repeats: true) { [self] _ in check() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+    func check() {
+        work.async {
+            let n = actuatorErrors(hours: 24)
+            let stamp = logFormatter.string(from: Date())
+            let line: String
+            switch n {
+            case nil: line = "\(stamp): couldn't read the system log"
+            case 0?: line = "\(stamp): ok, no haptic driver errors in the last 24 h"
+            case let k?:
+                line = "\(stamp): \(k) haptic driver errors in the last 24 h — trackfx switched itself OFF"
+                FileManager.default.createFile(atPath: fxOffPath, contents: nil)
+                let note = Process()
+                note.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+                note.arguments = ["-e", "display notification \"Haptic driver errors found. trackfx turned itself off. Check: trackfx health\" with title \"trackfx\""]
+                try? note.run()
+            }
+            try? line.write(toFile: fxHealthPath, atomically: true, encoding: .utf8)
+            fxLog("health: " + line.dropFirst(stamp.count + 2))
+        }
+    }
+}
+var healthWatch: HealthWatch?
+
 func runDaemon() -> Never {
     try? FileManager.default.createDirectory(atPath: fxDir, withIntermediateDirectories: true)
     if let p = daemonPid(), p != getpid() { fail("trackfx daemon is already running (pid \(p)).", headline: "trackfx: already running.", code: 0) }
@@ -2232,6 +2288,7 @@ func runDaemon() -> Never {
     jackWatch = JackWatch(d)
     powerWatch = PowerWatch(d)
     timeWatch = TimeWatch(d)
+    healthWatch = HealthWatch()
     RunLoop.main.run()
     exit(0)
 }
@@ -2243,7 +2300,8 @@ func printStatus() {
     let today = dayFormatter.string(from: Date())
     let used = st.day == today ? st.used : 0
     print("trackfx is \(isOff() ? "OFF" : "on")" + (daemonPid().map { ", daemon running (pid \($0))" } ?? ", daemon NOT running"))
-    print("today: \(String(format: "%.1f", used)) s of motor time")
+    print("today: \(String(format: "%.1f", used)) of \(Int(dailyBudgetSeconds)) s of motor time used")
+    print("motor health: " + (loadHealth() ?? "not checked yet"))
     print("night quiet \(quietFrom):00–\(String(format: "%02d", quietUntil)):00" + (isNight() ? " (now)" : ""))
     let recent = st.recent.suffix(10)
     if !recent.isEmpty {
@@ -2254,7 +2312,7 @@ func printStatus() {
 }
 
 /// Commands that don't touch the motor.
-if CommandLine.arguments.count > 1, ["daemon", "off", "on", "status", "play", "disks"].contains(CommandLine.arguments[1]) {
+if CommandLine.arguments.count > 1, ["daemon", "off", "on", "status", "play", "disks", "health"].contains(CommandLine.arguments[1]) {
     try? FileManager.default.createDirectory(atPath: fxDir, withIntermediateDirectories: true)
     let a = Array(CommandLine.arguments.dropFirst(2))
     switch CommandLine.arguments[1] {
@@ -2265,6 +2323,11 @@ if CommandLine.arguments.count > 1, ["daemon", "off", "on", "status", "play", "d
         try? FileManager.default.removeItem(atPath: fxOffPath); fxLog("turned on"); print("trackfx is on.")
     case "status": printStatus()
     case "disks": printDisks()
+    case "health":
+        print("reading the system log for haptic driver errors (last 7 days, takes a minute)…")
+        if let n = actuatorErrors(hours: 24 * 7) {
+            print(n == 0 ? "ok: no haptic driver errors in the last 7 days." : "WARNING: \(n) haptic driver errors in the last 7 days. Run `trackfx off` and stop using sound on this trackpad.")
+        } else { print("couldn't read the system log.") }
     default:
         guard let name = a.first, soundNames.contains(name) else {
             fail("Name one of: " + soundNames.joined(separator: ", "), headline: "trackfx: which sound?", code: 64)
