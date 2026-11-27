@@ -6,7 +6,7 @@
 
 | Event | Sound |
 |---|---|
-| USB drive or disk plugged in / ejected | three bell notes up / down |
+| USB drive or disk plugged in / ejected, disk image (.dmg) mounted / ejected | three bell notes up / down |
 | Bluetooth device or wired headphones connected / disconnected | two bell notes up / down |
 | Focus mode changes (via Shortcuts) | a short hunting-horn call |
 | Evening / Sleep focus turns on (via Shortcuts) | a soft horn going down |
@@ -15,14 +15,17 @@
 | Every hour, 08:00–22:00 | two strikes |
 | Charger plugged in / unplugged | quick notes filling up / draining |
 | Battery drops to 20 / 10 / 5 % | a heartbeat, faster as it gets lower |
+| macOS plays its alert sound | "beep-beep": two short steady notes |
 
 Everything plays at 0.4 of the motor's normal maximum, one sound at a time, never longer than 2 seconds,
 and nothing plays 23:00–08:00. As a safety net it stops after 10 sounds in a minute or 3 minutes of motor time in
-a day (a normal day uses about a minute).
+a day (a normal day uses about a minute). The same event twice within 2 seconds plays once (5 seconds for
+Bluetooth, where one device often reports itself twice).
 
 ### Install
 
 Needs a Mac with a Force Touch trackpad, Apple Silicon, and Xcode or the Command Line Tools.
+Tested on a MacBook Air (Mac16,12) with macOS 27.2.1.
 
 ```sh
 git clone <this repo> && cd <repo>
@@ -45,6 +48,27 @@ trackfx help            # all commands, including tone / morse / chime / horn fo
 ```
 
 Log: `~/Library/Logs/trackfx.log`.
+
+### Settings and files
+
+Everything lives in `~/Library/Application Support/trackfx/`:
+
+- `bt-ignore.txt`: Bluetooth devices that should stay silent (a phone that keeps reconnecting, say), one name per
+  line, exactly as macOS shows it. Read on every connect, so no restart is needed. Devices with no name are
+  always ignored.
+- `state.json` (motor time used today), `health.txt` (last health check), `off` (present while trackfx is off).
+
+The level, limits and quiet hours are constants at the top of the trackfx section in
+[trackfx.swift](trackfx.swift); change them and run `./install.sh` again.
+
+### How events are detected
+
+- Drives and disk images: macOS mount / unmount notifications, plus `diskutil` to skip internal volumes.
+- Bluetooth: IOBluetooth connect / disconnect notifications. Headphone jack: CoreAudio's built-in output source.
+- Charger and battery: IOPowerSources. Greeting: screen unlock, or login within 5 minutes of start-up.
+- Alert sound: macOS has no event for it, so trackfx follows the sound server's log (`log stream` on
+  `systemsoundserverd`, which logs every alert sound as system sound 4096). It also plays when the Mac is muted.
+- Focus modes and messages: Shortcuts, below.
 
 ### Focus modes and messages (Shortcuts)
 
