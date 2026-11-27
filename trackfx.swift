@@ -1659,7 +1659,7 @@ func batteryHeart(gap: Double, level: Double, beats: Int = 2) {
 
 /// The approved set (picked by ear, one sound at a time). Level is always `defaultLevel` (0.3).
 let soundNames = ["usb-in", "usb-out", "bt-in", "jack-in", "out", "sms", "focus", "evening", "hello", "clock",
-                  "heart-20", "heart-10", "heart-5", "charge-in", "charge-out"]
+                  "heart-20", "heart-10", "heart-5", "charge-in", "charge-out", "beep"]
 func playSound(_ name: String) -> Bool {
     let l = defaultLevel
     switch name {
@@ -1669,6 +1669,7 @@ func playSound(_ name: String) -> Bool {
     case "bt-in", "jack-in": chime(["392:200", "523:360"], level: l)
     case "out": chime(["523:200", "392:360"], level: l)
     case "focus": horn(["349:110", "349:110", "523:320"], level: l)
+    case "beep": horn(["659:130", "0:70", "659:220"], level: l)   // "beep-beep" along with the system alert sound
     case "evening": horn(["523:320", "440:320", "349:850"], level: l, soft: true)
     case "hello": chime(["294:150", "370:150", "440:150", "587:200", "554:150", "659:200", "587:700"], level: l)
     case "clock": clockChime(level: l)
@@ -2261,6 +2262,44 @@ final class HealthWatch {
 }
 var healthWatch: HealthWatch?
 
+/// Plays "beep" whenever macOS plays the alert sound. There's no public event for it, so this follows
+/// systemsoundserverd's log: every alert request is logged as "ssid 4096" (the user's preferred alert sound).
+final class BeepWatch {
+    let d: FxDaemon
+    var proc: Process?
+    var buffer = Data()
+    init(_ d: FxDaemon) { self.d = d; start() }
+    func start() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+        p.arguments = ["stream", "--style", "compact", "--level", "info",
+                       "--predicate", "process == \"systemsoundserverd\" AND eventMessage CONTAINS \"ssid 4096,\""]
+        let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+        pipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let chunk = h.availableData
+            DispatchQueue.main.async { self?.feed(chunk) }
+        }
+        p.terminationHandler = { [weak self] _ in
+            pipe.fileHandleForReading.readabilityHandler = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { if !stopRequested { fxLog("alert watch restarted"); self?.start() } }
+        }
+        do { try p.run(); proc = p } catch { fxLog("alert watch: couldn't start log stream") }
+    }
+    func feed(_ chunk: Data) {
+        buffer.append(chunk)
+        while let nl = buffer.firstIndex(of: 10) {
+            let line = String(decoding: buffer[buffer.startIndex..<nl], as: UTF8.self)
+            buffer.removeSubrange(buffer.startIndex...nl)
+            // skip log's own header line, which repeats the filter text
+            guard line.contains("systemsoundserverd["), line.contains("ssid 4096,") else { continue }
+            let who = line.range(of: #"clientPID \d+\(([^)]*)\)"#, options: .regularExpression).map { String(line[$0]) } ?? ""
+            fxLog("system alert sound " + who)
+            d.request("beep", key: "beep")
+        }
+    }
+}
+var beepWatch: BeepWatch?
+
 func runDaemon() -> Never {
     try? FileManager.default.createDirectory(atPath: fxDir, withIntermediateDirectories: true)
     if let p = daemonPid(), p != getpid() { fail("trackfx daemon is already running (pid \(p)).", headline: "trackfx: already running.", code: 0) }
@@ -2276,6 +2315,7 @@ func runDaemon() -> Never {
         let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
         src.setEventHandler {
             stopRequested = true
+            beepWatch?.proc?.terminate()
             fxLog("daemon stopped")
             try? FileManager.default.removeItem(atPath: fxPidPath)
             exit(0)
@@ -2290,6 +2330,7 @@ func runDaemon() -> Never {
     powerWatch = PowerWatch(d)
     timeWatch = TimeWatch(d)
     healthWatch = HealthWatch()
+    beepWatch = BeepWatch(d)
     RunLoop.main.run()
     exit(0)
 }
