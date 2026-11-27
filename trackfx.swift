@@ -1550,7 +1550,7 @@ func flag(_ f: String) -> Bool { if let i = args.firstIndex(of: f) { args.remove
 // MARK: - trackfx: tones and morse
 
 /// Safe default loudness for trackfx sounds. Never above 1.
-let defaultLevel = 0.3
+let defaultLevel = 0.4
 /// Hard cap on one tone, seconds.
 let maxToneSeconds = 2.0
 
@@ -1657,7 +1657,7 @@ func batteryHeart(gap: Double, level: Double, beats: Int = 2) {
     }
 }
 
-/// The approved set (picked by ear, one sound at a time). Level is always `defaultLevel` (0.3).
+/// The approved set (picked by ear, one sound at a time). Level is always `defaultLevel` (0.4).
 let soundNames = ["usb-in", "usb-out", "bt-in", "jack-in", "out", "sms", "focus", "evening", "hello", "clock",
                   "heart-20", "heart-10", "heart-5", "charge-in", "charge-out", "beep"]
 func playSound(_ name: String) -> Bool {
@@ -1766,8 +1766,8 @@ func trackfxHelp() -> Never {
       trackfx disks                        show connected drives and which ones count as USB
       trackfx off | on | status            switch sounds off/on, show today's budget and last events
 
-      trackfx tone <hz> <ms> [level]       one steady tone (100–4000 Hz, up to 2000 ms, level 0–1, default 0.3)
-      trackfx morse <TEXT> [hz] [level]    up to 4 letters in morse (default 700 Hz, level 0.3)
+      trackfx tone <hz> <ms> [level]       one steady tone (100–4000 Hz, up to 2000 ms, level 0–1, default 0.4)
+      trackfx morse <TEXT> [hz] [level]    up to 4 letters in morse (default 700 Hz, level 0.4)
       trackfx chime <hz:ms> … [level]      bell notes in a row (0:ms = rest), up to 2 s total
       trackfx drop [base] [up|down] [level] a water drop (base 800 = middle pitch)
       trackfx bowl [hz] [ms] [level] [to]  a singing-bowl strike (default 392 Hz, 2000 ms; [to] = slide)

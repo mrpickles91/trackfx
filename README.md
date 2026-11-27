@@ -16,7 +16,7 @@
 | Charger plugged in / unplugged | quick notes filling up / draining |
 | Battery drops to 20 / 10 / 5 % | a heartbeat, faster as it gets lower |
 
-Everything plays at 0.3 of the motor's normal maximum, one sound at a time, never longer than 2 seconds,
+Everything plays at 0.4 of the motor's normal maximum, one sound at a time, never longer than 2 seconds,
 and nothing plays 23:00–08:00. As a safety net it stops after 10 sounds in a minute or 3 minutes of motor time in
 a day (a normal day uses about a minute).
 
@@ -65,7 +65,7 @@ To stop the "automation ran" banners: System Settings › Notifications › Shor
 
 - **Your trackpad's haptics can fail.** In [os6/nospeaker#15](https://github.com/os6/nospeaker/issues/15) a
   MacBook Air lost its click feedback for good after the full nospeaker show ran a few times in a row (minutes of
-  sound at full strength). trackfx is much gentler (0.3 level, which is roughly a tenth of the power, a few seconds at
+  sound at full strength). trackfx is much gentler (0.4 level, which is roughly a sixth of the power, a few seconds at
   a time), but nobody knows exactly where the motor's limit is. Don't raise the level, and use it at your own risk.
 - Once a day trackfx looks in the system log for haptic driver errors. If it finds any, it switches itself off and
   shows a notification. Check by hand any time with `trackfx health`.
