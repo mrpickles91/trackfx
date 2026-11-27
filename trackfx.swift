@@ -2039,7 +2039,7 @@ final class BTWatch: NSObject {
         if Date().timeIntervalSince(started) < 5 { fxLog("bluetooth: already connected: \(name)"); return }
         if btIgnored().contains(name) { fxLog("bluetooth: \(name) connected (ignored)"); return }
         fxLog("bluetooth: \(name) connected")
-        d.request("bt-in", key: "bt-in")
+        d.request("bt-in", key: "bt-in", window: 5)
     }
     @objc func disconnected(_ note: IOBluetoothUserNotification, device: IOBluetoothDevice) {
         let name = device.name ?? "unknown device"
@@ -2048,7 +2048,7 @@ final class BTWatch: NSObject {
         guard let realName = device.name, !realName.isEmpty else { return }
         if btIgnored().contains(name) { fxLog("bluetooth: \(name) disconnected (ignored)"); return }
         fxLog("bluetooth: \(name) disconnected")
-        d.request("out", key: "bt-out")
+        d.request("out", key: "bt-out", window: 5)
     }
 }
 var btWatch: BTWatch?
