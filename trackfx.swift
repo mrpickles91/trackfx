@@ -1964,12 +1964,13 @@ func diskInfo(_ path: String) -> DiskInfo? {
                         bus: d["BusProtocol"] as? String ?? "", solidState: d["SolidState"] as? Bool, kind: nil)
     let internalDisk = d["Internal"] as? Bool ?? true
     let image = info.bus == "Disk Image" || (d["VirtualOrPhysical"] as? String) == "Virtual" && info.bus.isEmpty
-    guard path.hasPrefix("/Volumes/"), !internalDisk, !image else { return info }
-    info.kind = "usb"   // every plugged-in drive (HDD or flash) sounds the same
+    guard path.hasPrefix("/Volumes/") else { return info }
+    if image { info.kind = "image" }            // a mounted .dmg / disk image: same sounds as a drive
+    else if !internalDisk { info.kind = "usb" } // every plugged-in drive (HDD or flash) sounds the same
     return info
 }
 
-/// Watches mounts: a plugged-in drive (HDD or flash) plays usb-in, its removal plays usb-out.
+/// Watches mounts: a plugged-in drive (HDD or flash) or a disk image plays usb-in, its removal plays usb-out.
 final class DiskWatch {
     var known: [String: String] = [:]   // mount path → kind
     let work = DispatchQueue(label: "trackfx.disks")
