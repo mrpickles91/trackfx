@@ -64,7 +64,9 @@ The level, limits and quiet hours are constants at the top of the trackfx sectio
 ### How events are detected
 
 - Drives and disk images: macOS mount / unmount notifications, plus `diskutil` to skip internal volumes.
-- Bluetooth: IOBluetooth connect / disconnect notifications. Headphone jack: CoreAudio's built-in output source.
+- Bluetooth: IOBluetooth connect / disconnect notifications. Bluetooth Low Energy mice and keyboards never send
+  the disconnect one, so trackfx also watches their input devices disappear from the I/O registry.
+- Headphone jack: CoreAudio's built-in output source.
 - Charger and battery: IOPowerSources. Greeting: screen unlock, or login within 5 minutes of start-up.
 - Alert sound: macOS has no event for it, so trackfx follows the sound server's log (`log stream` on
   `systemsoundserverd`, which logs every alert sound as system sound 4096). It also plays when the Mac is muted.

@@ -2055,6 +2055,65 @@ final class BTWatch: NSObject {
 }
 var btWatch: BTWatch?
 
+/// Bluetooth Low Energy mice and keyboards (e.g. a Logitech MX Master) never send IOBluetooth's disconnect
+/// notification, so this also watches their input-device entries in the I/O registry disappearing.
+/// Uses plain IOKit service notifications: no Input Monitoring permission needed.
+final class BLEInputWatch {
+    let d: FxDaemon
+    let port: IONotificationPortRef
+    var names: [UInt64: String] = [:]   // registry entry ID → product name
+    var iters: [io_iterator_t] = []
+    var lastOut: [String: Date] = [:]
+    init(_ d: FxDaemon) {
+        self.d = d
+        port = IONotificationPortCreate(kIOMainPortDefault)
+        CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(port).takeUnretainedValue(), .defaultMode)
+        let ctx = Unmanaged.passUnretained(self).toOpaque()
+        for transport in ["Bluetooth Low Energy", "Bluetooth"] {
+            for (kind, cb) in [(kIOFirstMatchNotification, BLEInputWatch.onMatch), (kIOTerminatedNotification, BLEInputWatch.onGone)] {
+                let match = IOServiceMatching("IOHIDDevice") as NSMutableDictionary
+                match[kIOPropertyMatchKey] = ["Transport": transport]
+                var it: io_iterator_t = 0
+                guard IOServiceAddMatchingNotification(port, kind, match, cb, ctx, &it) == KERN_SUCCESS else { continue }
+                iters.append(it)
+                // draining arms the notification; first-match also records devices that are already connected
+                kind == kIOFirstMatchNotification ? record(it) : drain(it)
+            }
+        }
+    }
+    static let onMatch: IOServiceMatchingCallback = { ctx, it in
+        Unmanaged<BLEInputWatch>.fromOpaque(ctx!).takeUnretainedValue().record(it)
+    }
+    static let onGone: IOServiceMatchingCallback = { ctx, it in
+        Unmanaged<BLEInputWatch>.fromOpaque(ctx!).takeUnretainedValue().gone(it)
+    }
+    func entryID(_ s: io_object_t) -> UInt64 { var id: UInt64 = 0; IORegistryEntryGetRegistryEntryID(s, &id); return id }
+    func product(_ s: io_object_t) -> String? {
+        IORegistryEntryCreateCFProperty(s, "Product" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
+    }
+    func record(_ it: io_iterator_t) {
+        while case let s = IOIteratorNext(it), s != 0 {
+            if let n = product(s), !n.isEmpty { names[entryID(s)] = n }
+            IOObjectRelease(s)
+        }
+    }
+    func drain(_ it: io_iterator_t) { while case let s = IOIteratorNext(it), s != 0 { IOObjectRelease(s) } }
+    func gone(_ it: io_iterator_t) {
+        while case let s = IOIteratorNext(it), s != 0 {
+            let name = names.removeValue(forKey: entryID(s)) ?? product(s)
+            IOObjectRelease(s)
+            guard let name, !name.isEmpty else { continue }
+            // one device has several input entries; log it once
+            if let t = lastOut[name], Date().timeIntervalSince(t) < 5 { continue }
+            lastOut[name] = Date()
+            if btIgnored().contains(name) { fxLog("bluetooth: \(name) disconnected (ignored)"); continue }
+            fxLog("bluetooth: \(name) disconnected (input device gone)")
+            d.request("out", key: "bt-out", window: 5)
+        }
+    }
+}
+var bleInputWatch: BLEInputWatch?
+
 // MARK: - trackfx: wired headphones (3.5 mm jack)
 
 /// True if a built-in output device reports the headphone data source ('hdpn'). On Apple Silicon a plugged-in
@@ -2326,6 +2385,7 @@ func runDaemon() -> Never {
     daemon = d
     diskWatch = DiskWatch(d)
     btWatch = BTWatch(d)
+    bleInputWatch = BLEInputWatch(d)
     jackWatch = JackWatch(d)
     powerWatch = PowerWatch(d)
     timeWatch = TimeWatch(d)
