@@ -36,6 +36,23 @@ This builds `trackfx`, copies it to `~/Library/Application Support/trackfx/`, li
 and starts it as a LaunchAgent (`local.trackfx`) that runs at login. The first time, macOS asks for Bluetooth
 access: allow it. `./install.sh uninstall` removes the LaunchAgent.
 
+To type just `trackfx` instead of `~/.local/bin/trackfx`, add that folder to your PATH and open a new terminal
+window:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+Or link it into `/usr/local/bin`:
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo ln -sf ~/Library/Application\ Support/trackfx/trackfx /usr/local/bin/trackfx
+```
+
+Don't move the binary itself: the LaunchAgent runs it from `~/Library/Application Support/trackfx/`, and macOS
+ties the Bluetooth permission to that path.
+
 ### Use
 
 ```sh
